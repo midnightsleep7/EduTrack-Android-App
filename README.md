@@ -45,3 +45,30 @@ ui/screens/SessionDetailScreen.kt
 data/
 viewmodel/
 
+
+
+
+
+
+########
+Member 2 Instructions
+
+Member 2 should work on this branch only:
+
+git checkout member2-history-detail-room
+
+Member 2 should create or manage these files:
+
+ui/screens/SessionHistoryScreen.kt
+ui/screens/SessionDetailScreen.kt
+data/
+viewmodel/
+
+Member 2  mainly handle:
+
+Session History screen
+Session Detail screen
+Subject Manager
+Room Database
+ViewModel
+Integration and testing notes
