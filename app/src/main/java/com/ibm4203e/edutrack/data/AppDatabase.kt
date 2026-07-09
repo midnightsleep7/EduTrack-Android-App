@@ -5,9 +5,10 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
-@Database(entities = [Subject::class], version = 1, exportSchema = false)
+@Database(entities = [Subject::class, StudySession::class], version = 2, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun subjectDao(): SubjectDao
+    abstract fun studySessionDao(): StudySessionDao
 
     companion object {
         @Volatile
@@ -19,7 +20,11 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "edutrack.db"
-                ).build().also { instance = it }
+                )
+                    // Dev-only: destroys and recreates tables on version bumps instead of
+                    // migrating. Fine pre-release; replace with a real Migration before ship.
+                    .fallbackToDestructiveMigration(true)
+                    .build().also { instance = it }
             }
     }
 }
