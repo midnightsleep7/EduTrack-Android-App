@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import com.ibm4203e.edutrack.ui.screens.SubjectManagerScreen
 import com.ibm4203e.edutrack.ui.theme.EduTrackTheme
 
 class MainActivity : ComponentActivity() {
@@ -19,12 +20,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             EduTrackTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
-                        modifier = Modifier.padding(innerPadding)
-                    )
-                }
+                // Temporary: shows Member 2's screen directly for on-device testing
+                // until Member 1's NavHost/NavController is in place.
+                SubjectManagerScreen()
             }
         }
     }
