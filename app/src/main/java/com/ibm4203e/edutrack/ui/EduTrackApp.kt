@@ -4,8 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.ibm4203e.edutrack.ui.screens.DashboardScreen
+import com.ibm4203e.edutrack.ui.screens.StudySessionFormScreen
 import com.ibm4203e.edutrack.ui.screens.SubjectFormScreen
 
 private val AppBackground = Color(0xFFF7F7F5)
@@ -28,11 +29,23 @@ data class SubjectUiModel(
     val colorValue: Long
 )
 
+data class StudySessionUiModel(
+    val id: Long,
+    val subjectId: Long,
+    val durationMinutes: Int,
+    val notes: String
+)
+
 private sealed interface EduTrackScreen {
+
     data object Dashboard : EduTrackScreen
 
-    data class AddSubject(
+    data class SubjectForm(
         val existingSubject: SubjectUiModel? = null
+    ) : EduTrackScreen
+
+    data class SessionForm(
+        val existingSession: StudySessionUiModel? = null
     ) : EduTrackScreen
 }
 
@@ -51,6 +64,29 @@ fun EduTrackApp() {
                 name = "IBM",
                 weeklyGoalHours = 15f,
                 colorValue = 0xFF76A89B
+            ),
+            SubjectUiModel(
+                id = 3L,
+                name = "English",
+                weeklyGoalHours = 10f,
+                colorValue = 0xFF559AB7
+            )
+        )
+    }
+
+    val sessions = remember {
+        mutableStateListOf(
+            StudySessionUiModel(
+                id = 101L,
+                subjectId = 1L,
+                durationMinutes = 60,
+                notes = "Reviewed biology notes"
+            ),
+            StudySessionUiModel(
+                id = 102L,
+                subjectId = 2L,
+                durationMinutes = 90,
+                notes = "Worked on Android assignment"
             )
         )
     }
@@ -77,21 +113,33 @@ fun EduTrackApp() {
                 EduTrackScreen.Dashboard -> {
                     DashboardScreen(
                         subjects = subjects,
+                        sessions = sessions,
                         onAddSubject = {
                             currentScreen =
-                                EduTrackScreen.AddSubject()
+                                EduTrackScreen.SubjectForm()
                         },
                         onEditSubject = { subject ->
                             currentScreen =
-                                EduTrackScreen.AddSubject(subject)
+                                EduTrackScreen.SubjectForm(subject)
                         },
                         onDeleteSubject = { subject ->
                             subjects.remove(subject)
+                        },
+                        onAddSession = {
+                            currentScreen =
+                                EduTrackScreen.SessionForm()
+                        },
+                        onEditSession = { session ->
+                            currentScreen =
+                                EduTrackScreen.SessionForm(session)
+                        },
+                        onDeleteSession = { session ->
+                            sessions.remove(session)
                         }
                     )
                 }
 
-                is EduTrackScreen.AddSubject -> {
+                is EduTrackScreen.SubjectForm -> {
                     SubjectFormScreen(
                         existingSubject = screen.existingSubject,
                         onBack = {
@@ -123,6 +171,57 @@ fun EduTrackApp() {
                                             name = name,
                                             weeklyGoalHours = goal,
                                             colorValue = color
+                                        )
+                                }
+                            }
+
+                            currentScreen =
+                                EduTrackScreen.Dashboard
+                        }
+                    )
+                }
+
+                is EduTrackScreen.SessionForm -> {
+                    StudySessionFormScreen(
+                        subjects = subjects,
+                        existingSession =
+                            screen.existingSession,
+                        onBack = {
+                            currentScreen =
+                                EduTrackScreen.Dashboard
+                        },
+                        onSave = {
+                                subjectId,
+                                durationMinutes,
+                                notes ->
+
+                            val existing =
+                                screen.existingSession
+
+                            if (existing == null) {
+                                sessions.add(
+                                    0,
+                                    StudySessionUiModel(
+                                        id = System.currentTimeMillis(),
+                                        subjectId = subjectId,
+                                        durationMinutes =
+                                            durationMinutes,
+                                        notes = notes
+                                    )
+                                )
+                            } else {
+                                val index =
+                                    sessions.indexOfFirst {
+                                        it.id == existing.id
+                                    }
+
+                                if (index != -1) {
+                                    sessions[index] =
+                                        existing.copy(
+                                            subjectId = subjectId,
+                                            durationMinutes =
+                                                durationMinutes,
+                                            notes = notes
                                         )
                                 }
                             }
