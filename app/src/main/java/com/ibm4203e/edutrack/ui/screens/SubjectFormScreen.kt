@@ -39,7 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ibm4203e.edutrack.ui.SubjectUiModel
+import com.ibm4203e.edutrack.data.Subject
 
 private val FormBackground = Color(0xFFF7F7F5)
 private val FormSurface = Color.White
@@ -59,7 +59,7 @@ private val SubjectColours = listOf(
 
 @Composable
 fun SubjectFormScreen(
-    existingSubject: SubjectUiModel?,
+    existingSubject: Subject?,
     onBack: () -> Unit,
     onSave: (
         name: String,
@@ -84,7 +84,7 @@ fun SubjectFormScreen(
         existingSubject?.id
     ) {
         mutableStateOf(
-            existingSubject?.colorValue
+            existingSubject?.colorTag?.toLong()?.and(0xFFFFFFFFL)
                 ?: SubjectColours.first()
         )
     }

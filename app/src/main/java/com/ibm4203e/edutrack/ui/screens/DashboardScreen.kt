@@ -19,29 +19,24 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Whatshot
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ibm4203e.edutrack.ui.StudySessionUiModel
-import com.ibm4203e.edutrack.ui.SubjectUiModel
+import com.ibm4203e.edutrack.data.SessionWithSubject
+import com.ibm4203e.edutrack.data.Subject
 
 private val NotionBackground = Color(0xFFF7F7F5)
 private val NotionSurface = Color.White
@@ -50,17 +45,40 @@ private val NotionSecondary = Color(0xFF787774)
 private val NotionBorder = Color(0xFFE7E7E5)
 private val NotionDanger = Color(0xFFB42318)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
-    subjects: List<SubjectUiModel>,
-    sessions: List<StudySessionUiModel>,
+    subjects: List<Subject>,
+    sessions: List<SessionWithSubject>,
+    streak: Int,
     onAddSubject: () -> Unit,
-    onEditSubject: (SubjectUiModel) -> Unit,
-    onDeleteSubject: (SubjectUiModel) -> Unit,
+    onEditSubject: (Subject) -> Unit,
+    onDeleteSubject: (Subject) -> Unit,
     onAddSession: () -> Unit,
-    onEditSession: (StudySessionUiModel) -> Unit,
-    onDeleteSession: (StudySessionUiModel) -> Unit
+    onEditSession: (SessionWithSubject) -> Unit,
+    onDeleteSession: (SessionWithSubject) -> Unit,
+    onStartSession: (Subject) -> Unit,
+    onViewHistory: () -> Unit = {}
 ) {
+    var showSubjectPicker by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState()
+
+    if (showSubjectPicker) {
+        ModalBottomSheet(
+            onDismissRequest = { showSubjectPicker = false },
+            sheetState = sheetState,
+            containerColor = NotionBackground
+        ) {
+            SubjectPickerContent(
+                subjects = subjects,
+                onSubjectSelected = { subject ->
+                    showSubjectPicker = false
+                    onStartSession(subject)
+                }
+            )
+        }
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -71,8 +89,7 @@ fun DashboardScreen(
     ) {
         item {
             DashboardHeader(
-                subjectCount = subjects.size,
-                onAddSubject = onAddSubject
+                subjectCount = subjects.size
             )
 
             HorizontalDivider(
@@ -80,32 +97,96 @@ fun DashboardScreen(
             )
         }
 
+        // Summary Cards
+        item {
+            val now = System.currentTimeMillis()
+            val calendar = java.util.Calendar.getInstance()
+            
+            // Today start
+            calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
+            calendar.set(java.util.Calendar.MINUTE, 0)
+            calendar.set(java.util.Calendar.SECOND, 0)
+            calendar.set(java.util.Calendar.MILLISECOND, 0)
+            val todayStart = calendar.timeInMillis
+            
+            // Week start (Monday)
+            calendar.set(java.util.Calendar.DAY_OF_WEEK, java.util.Calendar.MONDAY)
+            if (calendar.timeInMillis > now) {
+                calendar.add(java.util.Calendar.DAY_OF_YEAR, -7)
+            }
+            val weekStart = calendar.timeInMillis
+
+            val totalTodayMinutes = sessions
+                .filter { it.dateMillis >= todayStart }
+                .sumOf { it.durationMinutes }
+                
+            val totalWeeklyGoal = subjects.sumOf { it.weeklyGoalHours.toInt() }
+            
+            val currentWeeklyHours = sessions
+                .filter { it.dateMillis >= weekStart }
+                .sumOf { it.durationMinutes } / 60
+
+            val streakDisplay = if (streak == 1) "1 day" else "$streak days"
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SummaryCard(
+                    modifier = Modifier.weight(1f),
+                    title = "Today",
+                    value = formatMinutesToHours(totalTodayMinutes),
+                    icon = Icons.Default.AccessTime,
+                    iconColor = Color(0xFF559AB7)
+                )
+                SummaryCard(
+                    modifier = Modifier.weight(1f),
+                    title = "Weekly",
+                    value = "${currentWeeklyHours}/${totalWeeklyGoal}h",
+                    icon = Icons.Default.EmojiEvents,
+                    iconColor = Color(0xFFFFC107)
+                )
+                SummaryCard(
+                    modifier = Modifier.weight(1f),
+                    title = "Streak",
+                    value = streakDisplay,
+                    icon = Icons.Default.Whatshot,
+                    iconColor = Color(0xFFFF9800)
+                )
+            }
+        }
+
+        // Recent Study Sessions Section
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
-                        horizontal = 20.dp,
-                        vertical = 18.dp
+                        start = 20.dp,
+                        end = 12.dp,
+                        top = 18.dp,
+                        bottom = 8.dp
                     ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
+                Text(
+                    text = "Recent Study Sessions",
+                    color = NotionText,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = "Study sessions",
-                        color = NotionText,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                )
 
-                    Text(
-                        text = "${sessions.size} recorded",
-                        color = NotionSecondary,
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                TextButton(
+                    onClick = onViewHistory,
+                    colors = ButtonDefaults.textButtonColors(contentColor = NotionSecondary)
+                ) {
+                    Text("View all")
                 }
+
+                Spacer(modifier = Modifier.width(4.dp))
 
                 Button(
                     onClick = onAddSession,
@@ -114,11 +195,11 @@ fun DashboardScreen(
                         containerColor = NotionText,
                         contentColor = Color.White
                     ),
-                    elevation = ButtonDefaults.buttonElevation(
-                        defaultElevation = 0.dp
-                    )
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier.height(36.dp),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
                 ) {
-                    Text("+ Log session")
+                    Text("+ Log", fontSize = 13.sp)
                 }
             }
         }
@@ -135,9 +216,10 @@ fun DashboardScreen(
                 )
             }
         } else {
+            // Take only the 3 most recent sessions for the dashboard
             items(
-                items = sessions,
-                key = { it.id }
+                items = sessions.take(3),
+                key = { "session_${it.id}" }
             ) { session ->
                 val subject = subjects.find {
                     it.id == session.subjectId
@@ -156,27 +238,91 @@ fun DashboardScreen(
             }
         }
 
+        // Start Study Session Button
         item {
-            Text(
-                text = "Your subjects",
-                color = NotionSecondary,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(
-                    start = 20.dp,
-                    end = 20.dp,
-                    top = 30.dp,
-                    bottom = 10.dp
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 20.dp)
+            ) {
+                Button(
+                    onClick = { showSubjectPicker = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = NotionText,
+                        contentColor = Color.White
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Start a Study Session",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        // Subject Progress Section
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = 20.dp,
+                        end = 12.dp,
+                        top = 30.dp,
+                        bottom = 8.dp
+                    ),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Subject Progress",
+                    color = NotionText,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
                 )
-            )
+
+                TextButton(
+                    onClick = onAddSubject,
+                    colors = ButtonDefaults.textButtonColors(contentColor = NotionSecondary)
+                ) {
+                    Text("Manage")
+                }
+            }
         }
 
         items(
             items = subjects,
-            key = { it.id }
+            key = { "subject_${it.id}" }
         ) { subject ->
+            // Calculate progress for each subject (this week only)
+            val calendar = java.util.Calendar.getInstance()
+            calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
+            calendar.set(java.util.Calendar.MINUTE, 0)
+            calendar.set(java.util.Calendar.SECOND, 0)
+            calendar.set(java.util.Calendar.MILLISECOND, 0)
+            calendar.set(java.util.Calendar.DAY_OF_WEEK, java.util.Calendar.MONDAY)
+            if (calendar.timeInMillis > System.currentTimeMillis()) {
+                calendar.add(java.util.Calendar.DAY_OF_YEAR, -7)
+            }
+            val weekStart = calendar.timeInMillis
+
+            val subjectSessions = sessions.filter { 
+                it.subjectId == subject.id && it.dateMillis >= weekStart 
+            }
+            val totalMinutes = subjectSessions.sumOf { it.durationMinutes }
+            val totalHours = totalMinutes / 60f
+
             SubjectCard(
                 subject = subject,
+                currentHours = totalHours,
                 onEdit = {
                     onEditSubject(subject)
                 },
@@ -190,8 +336,7 @@ fun DashboardScreen(
 
 @Composable
 private fun DashboardHeader(
-    subjectCount: Int,
-    onAddSubject: () -> Unit
+    subjectCount: Int
 ) {
     Row(
         modifier = Modifier
@@ -222,25 +367,13 @@ private fun DashboardHeader(
                 style = MaterialTheme.typography.bodyMedium
             )
         }
-
-        TextButton(
-            onClick = onAddSubject,
-            colors = ButtonDefaults.textButtonColors(
-                contentColor = NotionText
-            )
-        ) {
-            Text(
-                text = "+ New subject",
-                fontWeight = FontWeight.Medium
-            )
-        }
     }
 }
 
 @Composable
 private fun SessionCard(
-    session: StudySessionUiModel,
-    subject: SubjectUiModel?,
+    session: SessionWithSubject,
+    subject: Subject?,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -276,7 +409,7 @@ private fun SessionCard(
                     .clip(RoundedCornerShape(10.dp))
                     .background(
                         subject?.let {
-                            Color(it.colorValue).copy(
+                            Color(it.colorTag).copy(
                                 alpha = 0.15f
                             )
                         } ?: Color(0xFFEDEDEB)
@@ -298,16 +431,30 @@ private fun SessionCard(
             Column(
                 modifier = Modifier.weight(1f)
             ) {
-                Text(
-                    text = subject?.name
-                        ?: "Unknown subject",
-                    color = NotionText,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = session.subjectName,
+                        color = NotionText,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    Text(
+                        text = formatRelativeDate(session.dateMillis),
+                        color = NotionSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
 
                 Spacer(
-                    modifier = Modifier.height(4.dp)
+                    modifier = Modifier.height(2.dp)
                 )
 
                 Text(
@@ -317,15 +464,12 @@ private fun SessionCard(
                 )
 
                 if (session.notes.isNotBlank()) {
-                    Spacer(
-                        modifier = Modifier.height(3.dp)
-                    )
-
                     Text(
                         text = session.notes,
                         color = NotionSecondary,
                         style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -334,7 +478,8 @@ private fun SessionCard(
                 TextButton(
                     onClick = {
                         menuExpanded = true
-                    }
+                    },
+                    modifier = Modifier.padding(start = 8.dp)
                 ) {
                     Text(
                         text = "•••",
@@ -378,7 +523,8 @@ private fun SessionCard(
 
 @Composable
 private fun SubjectCard(
-    subject: SubjectUiModel,
+    subject: Subject,
+    currentHours: Float,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -402,95 +548,97 @@ private fun SubjectCard(
             NotionBorder
         )
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(16.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(
-                        Color(subject.colorValue)
-                            .copy(alpha = 0.15f)
-                    ),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
                         .size(12.dp)
                         .clip(CircleShape)
-                        .background(
-                            Color(subject.colorValue)
-                        )
-                )
-            }
-
-            Spacer(
-                modifier = Modifier.width(14.dp)
-            )
-
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = subject.name,
-                    color = NotionText,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium
+                        .background(Color(subject.colorTag))
                 )
 
-                Text(
-                    text = "${formatHours(subject.weeklyGoalHours)} hours per week",
-                    color = NotionSecondary,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
+                Spacer(modifier = Modifier.width(12.dp))
 
-            Box {
-                TextButton(
-                    onClick = {
-                        menuExpanded = true
-                    }
-                ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "•••",
-                        color = NotionSecondary
+                        text = subject.name,
+                        color = NotionText,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+
+                    Text(
+                        text = "${formatHours(currentHours)}h / ${formatHours(subject.weeklyGoalHours)}h this week",
+                        color = NotionSecondary,
+                        style = MaterialTheme.typography.bodyMedium
                     )
                 }
 
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = {
-                        menuExpanded = false
+                Box {
+                    TextButton(
+                        onClick = {
+                            menuExpanded = true
+                        }
+                    ) {
+                        Text(
+                            text = "•••",
+                            color = NotionSecondary
+                        )
                     }
-                ) {
-                    DropdownMenuItem(
-                        text = {
-                            Text("Edit")
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onEdit()
-                        }
-                    )
 
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = "Delete",
-                                color = NotionDanger
-                            )
-                        },
-                        onClick = {
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = {
                             menuExpanded = false
-                            onDelete()
                         }
-                    )
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Edit") },
+                            onClick = {
+                                menuExpanded = false
+                                onEdit()
+                            }
+                        )
+
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Delete",
+                                    color = NotionDanger
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onDelete()
+                            }
+                        )
+                    }
                 }
             }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            val progress = if (subject.weeklyGoalHours > 0) {
+                (currentHours / subject.weeklyGoalHours).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp)),
+                color = Color(subject.colorTag),
+                trackColor = NotionBorder
+            )
         }
     }
 }
@@ -500,5 +648,137 @@ private fun formatHours(hours: Float): String {
         hours.toInt().toString()
     } else {
         hours.toString()
+    }
+}
+
+private fun formatMinutesToHours(minutes: Int): String {
+    val h = minutes / 60
+    val m = minutes % 60
+    return if (h > 0) "${h}h ${m}m" else "${m}m"
+}
+
+private fun formatRelativeDate(millis: Long): String {
+    val now = System.currentTimeMillis()
+    val diff = now - millis
+    return when {
+        diff < 24 * 60 * 60 * 1000 -> "Today"
+        diff < 48 * 60 * 60 * 1000 -> "Yesterday"
+        else -> java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()).format(java.util.Date(millis))
+    }
+}
+
+@Composable
+private fun SummaryCard(
+    modifier: Modifier,
+    title: String,
+    value: String,
+    icon: ImageVector,
+    iconColor: Color
+) {
+    Surface(
+        modifier = modifier,
+        color = NotionSurface,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, NotionBorder)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            horizontalAlignment = Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = iconColor
+            )
+            Column {
+                Text(title, style = MaterialTheme.typography.labelSmall, color = NotionSecondary)
+                Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubjectPickerContent(
+    subjects: List<Subject>,
+    onSubjectSelected: (Subject) -> Unit
+) {
+    var selectedSubject by remember { mutableStateOf<Subject?>(null) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(24.dp)
+            .padding(bottom = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "What are you studying?",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = NotionText
+        )
+        Text(
+            text = "Pick a subject, then start focus mode.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = NotionSecondary
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            subjects.forEach { subject ->
+                Surface(
+                    onClick = { selectedSubject = subject },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selectedSubject == subject) Color(subject.colorTag).copy(alpha = 0.1f) else NotionSurface,
+                    border = BorderStroke(
+                        width = if (selectedSubject == subject) 2.dp else 1.dp,
+                        color = if (selectedSubject == subject) Color(subject.colorTag) else NotionBorder
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(Color(subject.colorTag))
+                        )
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Text(
+                            text = subject.name,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = NotionText
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(32.dp))
+
+        Button(
+            onClick = { selectedSubject?.let { onSubjectSelected(it) } },
+            enabled = selectedSubject != null,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = NotionText,
+                contentColor = Color.White,
+                disabledContainerColor = NotionBorder,
+                disabledContentColor = NotionSecondary
+            )
+        ) {
+            Text("Start session", fontWeight = FontWeight.Bold)
+        }
     }
 }
