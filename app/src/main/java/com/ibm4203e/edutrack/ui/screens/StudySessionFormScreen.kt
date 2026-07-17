@@ -37,8 +37,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ibm4203e.edutrack.ui.StudySessionUiModel
-import com.ibm4203e.edutrack.ui.SubjectUiModel
+import com.ibm4203e.edutrack.data.SessionWithSubject
+import com.ibm4203e.edutrack.data.Subject
 
 private val SessionBackground = Color(0xFFF7F7F5)
 private val SessionSurface = Color.White
@@ -49,8 +49,8 @@ private val SessionDanger = Color(0xFFB42318)
 
 @Composable
 fun StudySessionFormScreen(
-    subjects: List<SubjectUiModel>,
-    existingSession: StudySessionUiModel?,
+    subjects: List<Subject>,
+    existingSession: SessionWithSubject?,
     onBack: () -> Unit,
     onSave: (
         subjectId: Long,
