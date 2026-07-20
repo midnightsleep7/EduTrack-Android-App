@@ -12,7 +12,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 class StudySessionViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = StudySessionRepository(AppDatabase.getInstance(application).studySessionDao())
@@ -52,46 +55,42 @@ class StudySessionViewModel(application: Application) : AndroidViewModel(applica
     private fun calculateCurrentStreakValue(sessions: List<SessionWithSubject>): Int {
         if (sessions.isEmpty()) return 0
 
-        val dates = sessions.map {
-            val cal = Calendar.getInstance()
-            cal.timeInMillis = it.dateMillis
-            cal.set(Calendar.HOUR_OF_DAY, 0)
-            cal.set(Calendar.MINUTE, 0)
-            cal.set(Calendar.SECOND, 0)
-            cal.set(Calendar.MILLISECOND, 0)
-            cal.timeInMillis
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        
+        // Get all unique study dates in YYYY-MM-DD format, sorted newest first
+        val studyDates = sessions.map { 
+            dateFormat.format(Date(it.dateMillis)) 
         }.distinct().sortedDescending()
 
-        if (dates.isEmpty()) return 0
+        if (studyDates.isEmpty()) return 0
 
-        val now = Calendar.getInstance()
-        now.set(Calendar.HOUR_OF_DAY, 0)
-        now.set(Calendar.MINUTE, 0)
-        now.set(Calendar.SECOND, 0)
-        now.set(Calendar.MILLISECOND, 0)
-        val today = now.timeInMillis
-
-        now.add(Calendar.DAY_OF_YEAR, -1)
-        val yesterday = now.timeInMillis
+        val cal = Calendar.getInstance()
+        val todayStr = dateFormat.format(cal.time)
+        cal.add(Calendar.DAY_OF_YEAR, -1)
+        val yesterdayStr = dateFormat.format(cal.time)
 
         var currentStreak = 0
-        val latestStudyDate = dates.first()
-        if (latestStudyDate == today || latestStudyDate == yesterday) {
-            currentStreak = 1
-            var lastDate = latestStudyDate
-            for (i in 1 until dates.size) {
-                val prevDate = Calendar.getInstance()
-                prevDate.timeInMillis = lastDate
-                prevDate.add(Calendar.DAY_OF_YEAR, -1)
+        val latestStudyDate = studyDates.first()
+        
+        // A streak is valid if the last study session was today OR yesterday
+        if (latestStudyDate == todayStr || latestStudyDate == yesterdayStr) {
+            currentStreak = 0
+            val dateSet = studyDates.toSet()
+            val counter = Calendar.getInstance()
+            
+            // Start checking from the most recent study date found
+            if (latestStudyDate == todayStr) {
+                counter.time = dateFormat.parse(todayStr) ?: Date()
+            } else {
+                counter.time = dateFormat.parse(yesterdayStr) ?: Date()
+            }
 
-                if (dates[i] == prevDate.timeInMillis) {
-                    currentStreak++
-                    lastDate = dates[i]
-                } else {
-                    break
-                }
+            while (dateSet.contains(dateFormat.format(counter.time))) {
+                currentStreak++
+                counter.add(Calendar.DAY_OF_YEAR, -1)
             }
         }
+
         return currentStreak
     }
 }

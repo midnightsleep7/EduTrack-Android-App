@@ -174,7 +174,6 @@ fun EduTrackApp() {
 
                 EduTrackScreen.Streak -> {
                     StreakScreen(
-                        subjects = subjects,
                         sessions = sessions,
                         streak = streak
                     )

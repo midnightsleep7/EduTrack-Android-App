@@ -1,17 +1,19 @@
 package com.ibm4203e.edutrack.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import com.ibm4203e.edutrack.data.SessionWithSubject
 import com.ibm4203e.edutrack.data.Subject
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Locale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,7 +33,6 @@ private val StreakGreenDark = Color(0xFF4CAF50)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StreakScreen(
-    subjects: List<Subject>,
     sessions: List<SessionWithSubject>,
     streak: Int
 ) {
@@ -40,7 +41,9 @@ fun StreakScreen(
     // Streak Calculation
     val currentStreak = streak
     
-    // Champions Calculation (Weekly)
+    var selectedDayInfo by remember { mutableStateOf<String?>(null) }
+    
+    // Champions Calculation (Weekly) - Removed "Best" section
     val now = System.currentTimeMillis()
     val calendar = Calendar.getInstance()
     calendar.set(Calendar.HOUR_OF_DAY, 0)
@@ -53,18 +56,6 @@ fun StreakScreen(
     }
     val weekStart = calendar.timeInMillis
     
-    var totalChampions = 0
-    subjects.forEach { subject ->
-        val subjectMinutes = sessions
-            .filter { it.subjectId == subject.id && it.dateMillis >= weekStart }
-            .sumOf { it.durationMinutes }
-        val subjectHours = subjectMinutes / 60f
-        if (subjectHours >= subject.weeklyGoalHours && subject.weeklyGoalHours > 0) {
-            totalChampions += subject.weeklyGoalHours.toInt()
-        }
-    }
-
-    val bestDisplay = if (totalChampions > 0) "$totalChampions Champions" else "—"
     val thisWeekMinutes = sessions.filter { it.dateMillis >= weekStart }.sumOf { it.durationMinutes }
     val lastWeekMinutes = sessions.filter { it.dateMillis >= weekStart - 7 * 24 * 60 * 60 * 1000 && it.dateMillis < weekStart }.sumOf { it.durationMinutes }
 
@@ -118,22 +109,30 @@ fun StreakScreen(
                     icon = Icons.Default.Whatshot,
                     iconColor = Color(0xFFFF9800)
                 )
-                SummaryCard(
-                    modifier = Modifier.weight(1f),
-                    title = "Best",
-                    value = bestDisplay,
-                    icon = Icons.Default.EmojiEvents,
-                    iconColor = Color(0xFF4CAF50)
-                )
             }
 
             // Activity Section
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Activity",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Activity",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    
+                    selectedDayInfo?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NotionText,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
 
                 Surface(
                     color = NotionSurface,
@@ -174,22 +173,45 @@ fun StreakScreen(
                             // Activity Grid
                             BoxWithConstraints(modifier = Modifier.weight(1f)) {
                                 val squareSize = (maxWidth - (12 * 4).dp) / 13
+                                val activityData = remember(sessions) {
+                                    calculateActivityData(sessions)
+                                }
+
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     repeat(7) { rowIndex ->
                                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                             repeat(12) { colIndex ->
-                                                val isCurrentDay = rowIndex == 3 && colIndex == 11
+                                                // colIndex 11 is current week, rowIndex 0-6 are days of week
+                                                // Logic: Grid is 12 weeks (cols) x 7 days (rows)
+                                                // We want the bottom-right to be "Today"
+                                                val dayOffset = (11 - colIndex) * 7 + (6 - rowIndex)
+                                                val minutesOnDay = activityData[dayOffset] ?: 0
+
                                                 Box(
                                                     modifier = Modifier
                                                         .size(squareSize)
                                                         .clip(RoundedCornerShape(2.dp))
                                                         .background(
                                                             when {
-                                                                isCurrentDay -> StreakGreenDark
-                                                                rowIndex % 2 == 0 && colIndex % 3 == 0 -> StreakGreenDark.copy(alpha = 0.2f)
+                                                                minutesOnDay >= 120 -> StreakGreenDark
+                                                                minutesOnDay >= 60 -> StreakGreenDark.copy(alpha = 0.7f)
+                                                                minutesOnDay >= 30 -> StreakGreenDark.copy(alpha = 0.4f)
+                                                                minutesOnDay > 0 -> StreakGreenDark.copy(alpha = 0.2f)
+                                                                dayOffset == 0 -> StreakGreenDark.copy(alpha = 0.1f) // Highlight today if empty
                                                                 else -> Color(0xFFEDEDEB)
                                                             }
                                                         )
+                                                        .clickable {
+                                                            val cal = Calendar.getInstance()
+                                                            cal.add(Calendar.DAY_OF_YEAR, -dayOffset)
+                                                            val dateStr = SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(cal.time)
+                                                            val timeStr = if (minutesOnDay >= 60) {
+                                                                "${minutesOnDay / 60}h ${minutesOnDay % 60}m"
+                                                            } else {
+                                                                "${minutesOnDay}m"
+                                                            }
+                                                            selectedDayInfo = "$dateStr: $timeStr"
+                                                        }
                                                 )
                                             }
                                         }
@@ -297,4 +319,32 @@ private fun WeekProgressItem(label: String, minutes: Int, goal: Int = 0) {
             trackColor = NotionBorder
         )
     }
+}
+
+private fun calculateActivityData(sessions: List<SessionWithSubject>): Map<Int, Int> {
+    val result = mutableMapOf<Int, Int>()
+    val cal = Calendar.getInstance()
+    cal.set(Calendar.HOUR_OF_DAY, 0)
+    cal.set(Calendar.MINUTE, 0)
+    cal.set(Calendar.SECOND, 0)
+    cal.set(Calendar.MILLISECOND, 0)
+    val todayStart = cal.timeInMillis
+
+    sessions.forEach { session ->
+        val sessionCal = Calendar.getInstance()
+        sessionCal.timeInMillis = session.dateMillis
+        sessionCal.set(Calendar.HOUR_OF_DAY, 0)
+        sessionCal.set(Calendar.MINUTE, 0)
+        sessionCal.set(Calendar.SECOND, 0)
+        sessionCal.set(Calendar.MILLISECOND, 0)
+        
+        val diffMillis = todayStart - sessionCal.timeInMillis
+        // Use rounding to handle potential DST issues or slight precision errors
+        val diffDays = (diffMillis / (24 * 60 * 60 * 1000.0)).toInt()
+        
+        if (diffDays in 0 until 84) {
+            result[diffDays] = (result[diffDays] ?: 0) + session.durationMinutes
+        }
+    }
+    return result
 }
